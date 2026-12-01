@@ -38,7 +38,7 @@ impl App {
             Ico(i) => &self.spr.ico[(i - 1).min(self.spr.ico.len() - 1)],
             Chr(i) => &self.spr.chars[i % self.spr.chars.len()],
             Tree(i) => &self.spr.trees[i % 3],
-            Snowman => &self.spr.chars[[0usize, 1, 2, 6, 7, 8][variant as usize % 6]],
+            Snowman => &self.spr.chars[[0usize, 1, 2, 6, 7][variant as usize % 5]], // les bonhommes de la nouvelle série (ch_s3 reste ancien)
         }
     }
 
@@ -193,9 +193,13 @@ impl App {
         let ds = DEER_DS;
         let b1 = (self.t * 9.0).sin() * 3.0;
         let b2 = (self.t * 9.0 + 1.3).sin() * 3.0;
-        let (o1, o2) = ((610.0, 100.0 + b1), (840.0, 84.0 + b2));
-        let bell = (245.0 * ds, 182.0 * ds); // collier du renne, en pixels du traîneau
-        let hand = (516.0, 222.0);
+        // Les rênes partent du bout de la corde de l'image du traîneau; chaque renne est posé pour que son collier
+        // tombe à l'endroit voulu (le renne de devant plus près, l'autre plus loin et un peu plus haut).
+        let tip = SLEIGH_TIP;
+        let bell = (DEER_COLLAR.0 * ds, DEER_COLLAR.1 * ds); // collier du renne, en pixels du traîneau
+        let (c1, c2) = ((tip.0 + 130.0, tip.1 + 14.0 + b1), (tip.0 + 290.0, tip.1 - 24.0 + b2));
+        let (o1, o2) = ((c1.0 - bell.0, c1.1 - bell.1), (c2.0 - bell.0, c2.1 - bell.1));
+        let hand = tip;
 
         self.place_rot(x, y, dir * k, k, tilt);
         self.spr(&self.spr.sleigh, 0.0, 0.0, 1.0);
@@ -206,34 +210,149 @@ impl App {
                 let u = j as f32 / 14.0;
                 let p = ((1.0 - u) * (1.0 - u) * from.0 + 2.0 * u * (1.0 - u) * c.0 + u * u * to.0,
                          (1.0 - u) * (1.0 - u) * from.1 + 2.0 * u * (1.0 - u) * c.1 + u * u * to.1);
-                self.line(prev.0, prev.1, p.0, p.1, 4.5, col(112, 66, 40));
+                self.line(prev.0, prev.1, p.0, p.1, 5.0, col(125, 72, 46));
                 prev = p;
             }
         };
-        rein(hand, (o2.0 + bell.0, o2.1 + bell.1));
+        rein(hand, c2);
         self.spr(&self.spr.deer[seq[(step + 2) % 6]], o2.0, o2.1, ds);
-        rein(hand, (o1.0 + bell.0, o1.1 + bell.1));
+        rein(hand, c1);
         self.spr(&self.spr.deer[seq[step % 6]], o1.0, o1.1, ds);
         self.reset();
     }
 
-    pub(crate) unsafe fn draw_santa(&self, x: f32, y: f32) {
+    /// Père Noël: marche (cycle selon `dist`) ou salut; `k_mul` et `op` pour l'apparition en fondu/réduction.
+    pub(crate) unsafe fn draw_santa(&self, x: f32, y: f32, waving: bool, dist: f32, k_mul: f32, op: f32) {
         // Ombre douce au sol.
-        self.dot(x, y + 1.0, 20.0, 3.5, D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.05, a: 0.18 });
-        if self.santa_pause > 0.0 {
-            let b = &self.spr.santa_wave;
-            let sz = b.GetPixelSize();
-            let k = SANTA_K * 0.80;
+        self.dot(x, y + 1.0, 20.0 * k_mul, 3.5 * k_mul, D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.05, a: 0.18 * op });
+        if waving {
+            let k = SANTA_K * k_mul;
             self.place_rot(x, y, k, k, (self.t * 3.0).sin() * 0.02);
-            self.spr(b, -(sz.width as f32) * 0.5, -(sz.height as f32), 1.0);
+            self.spr_op(&self.spr.santa_wave, -SANTA_WAVE.ax, -SANTA_WAVE.h, 1.0, op);
         } else {
-            let idx = ((self.santa_dist / SANTA_STRIDE) * 8.0) as usize % 8;
-            let b = &self.spr.santa_walk[idx];
-            let sz = b.GetPixelSize();
-            self.place(x, y, SANTA_K, SANTA_K);
-            self.spr(b, -(sz.width as f32) * 0.5, -(sz.height as f32), 1.0);
+            let idx = ((dist / SANTA_STRIDE) * 8.0) as usize % 8;
+            self.place(x, y, SANTA_K * k_mul, SANTA_K * k_mul);
+            self.spr_op(&self.spr.santa_walk[idx], -SANTA_WALK.ax, -SANTA_WALK.h, 1.0, op);
         }
         self.reset();
+    }
+
+    /// Image d'une séquence de l'atlas: l'ancre horizontale `m.ax` en `x`, le bas du cadre (sol) en `y`.
+    /// `flip` retourne l'image autour de l'ancre (les rennes de l'atlas regardent à droite).
+    unsafe fn draw_seq(&self, b: &ID2D1Bitmap1, m: &SeqMeta, x: f32, y: f32, k: f32, flip: bool, op: f32) {
+        self.place(x, y, if flip { -k } else { k }, k);
+        self.spr_op(b, -m.ax, -m.h, 1.0, op);
+        self.reset();
+    }
+
+    /// Le renne selon la phase: Éruption, repos, jeu, enfoncement (toujours tourné vers le père Noël, donc à gauche).
+    unsafe fn draw_deer(&self, act: &Activity, gy: f32) {
+        let (x, k) = (act.prop_x, ATLAS_K);
+        if act.prop_dir > 0.0 {
+            let i = frame_index(act.prop_t, EMERGE_FPS, DEER_EMERGE.frames, true);
+            self.draw_seq(&self.spr.deer_emerge[i], &DEER_EMERGE, x, gy, k, true, 1.0);
+        } else if act.prop_dir < 0.0 {
+            let i = frame_index(act.prop_t, LEAVE_FPS, DEER_LEAVE.frames, true);
+            // Le monticule final s'efface avant de disparaître.
+            let left = act.sink_t() - act.prop_t;
+            self.draw_seq(&self.spr.deer_leave[i], &DEER_LEAVE, x, gy, k, true, (left / DEER_MOUND_FADE).clamp(0.0, 1.0));
+        } else {
+            match act.phase {
+                // Images qui montrent déjà le père Noël: le renne est dans l'image (voir draw_activity).
+                Phase::Interact => {}
+                Phase::Play => {
+                    let i = frame_index(act.timer, PLAY_FPS, DEER_PLAY.frames, false);
+                    self.draw_seq(&self.spr.deer_play[i], &DEER_PLAY, x, gy, k, true, 1.0);
+                }
+                _ => {
+                    let i = frame_index(act.timer, IDLE_FPS, DEER_IDLE.frames, false);
+                    self.draw_seq(&self.spr.deer_idle[i], &DEER_IDLE, x, gy, k, true, 1.0);
+                }
+            }
+        }
+    }
+
+    /// Activité en cours, partie liée à la barre `a` qui porte l'élément: cheminée / renne qui surgissent de la neige, cadeau.
+    unsafe fn draw_activity_prop(&self, act: &Activity, a: &Anchor) {
+        let g = a.t + 2.0; // sol des éléments qui surgissent
+        let gy = a.t; // sol des images de l'atlas
+        let chimney_top = g - CHIMNEY_H;
+        if act.kind == ActKind::Chimney && act.phase == Phase::Out && !covered(&self.wins, a.z, act.prop_x, g) {
+            // Le père Noël sort derrière le bord de la cheminée (dessinée ensuite par-dessus).
+            let i = frame_index(act.timer, OUT_FPS, SANTA_CHIMNEY_OUT.frames, true);
+            self.draw_seq(&self.spr.santa_chimney_out[i], &SANTA_CHIMNEY_OUT, act.prop_x, chimney_top + CHIMNEY_TOP_SINK, ATLAS_K, false, 1.0);
+        }
+        if act.present() && !covered(&self.wins, a.z, act.prop_x, g) {
+            if act.kind == ActKind::Chimney {
+                let e = 1.0 - (1.0 - act.prop_amt.clamp(0.0, 1.0)).powi(2);
+                // Visible seulement au-dessus du sol: la cheminée sort de la neige.
+                self.ctx.PushAxisAlignedClip(&D2D_RECT_F { left: act.prop_x - 150.0 - self.origin.get().0, top: g - 260.0 - self.origin.get().1, right: act.prop_x + 150.0 - self.origin.get().0, bottom: g - self.origin.get().1 }, D2D1_ANTIALIAS_MODE_ALIASED);
+                let b = self.bmp(Ico(39), 0);
+                let sz = b.GetPixelSize();
+                let k = CHIMNEY_H / sz.height as f32;
+                self.place(act.prop_x, g + (1.0 - e) * CHIMNEY_H * 1.05, k, k);
+                self.spr(b, -(sz.width as f32) / 2.0, -(sz.height as f32), 1.0);
+                self.reset();
+                self.ctx.PopAxisAlignedClip();
+                // Congère au pied: elle émerge de la neige.
+                let pile = &self.spr.ico[30];
+                let psz = pile.GetPixelSize();
+                let sx = CHIMNEY_HW * 2.8 / psz.width as f32;
+                self.place(act.prop_x, g + 4.0, sx, sx * 0.55);
+                self.spr_op(pile, -(psz.width as f32) / 2.0, -(psz.height as f32), 1.0, (act.prop_amt * 3.0).min(1.0));
+                self.reset();
+            } else {
+                self.draw_deer(act, gy);
+            }
+        }
+        if let Some(gf) = &act.gift {
+            // Le cadeau rebondit à son arrivée.
+            let u = (gf.age / 0.5).min(1.0);
+            let hop = (1.0 - u) * (1.0 - u) * 30.0;
+            self.draw_h(self.bmp(Ico(4), 0), gf.x, g + 1.0 - hop, GIFT_H, gf.a.clamp(0.0, 1.0));
+        }
+    }
+
+    /// Activité en cours, partie père Noël / chasse-neige: se déplace sur tout le terrain (barres de tous les écrans);
+    /// le sol (`act.gy`) suit la barre traversée, la couverture par les fenêtres est testée sur la barre sous ses pieds.
+    unsafe fn draw_activity_santa(&self, act: &Activity, sx: f32) {
+        let gy = act.gy; // sol des images de l'atlas
+        let g = gy + 2.0;
+        let chimney_top = act.bar.2 + 2.0 - CHIMNEY_H;
+        let z = self.ground_bar(sx).and_then(|a| a.z);
+        if covered(&self.wins, z, sx, g) {
+            return;
+        }
+        let op = act.alpha.clamp(0.0, 1.0);
+        let k = ATLAS_K;
+        let sp = &self.spr;
+        match act.phase {
+            Phase::Hidden | Phase::Rise | Phase::Out => {}
+            Phase::Land => {
+                // Saut de la cheminée jusqu'au sol (image 1), puis réception (images 2 à 4).
+                let u = (act.timer / LAND_DESCENT).clamp(0.0, 1.0);
+                let (i, y) = if act.timer < LAND_DESCENT {
+                    (0, chimney_top + CHIMNEY_TOP_SINK + (gy - chimney_top - CHIMNEY_TOP_SINK) * u * u - (u * std::f32::consts::PI).sin() * 24.0)
+                } else {
+                    (1 + frame_index(act.timer - LAND_DESCENT, LAND_FPS, 3, true), gy)
+                };
+                self.draw_seq(&sp.santa_land[i], &SANTA_LAND, sx, y, k, false, 1.0);
+            }
+            Phase::Surprise => {
+                let i = frame_index(act.timer, SURPRISED_FPS, 3, true);
+                self.draw_seq(&sp.santa_surprised[i], &SANTA_SURPRISED, sx, gy, k, false, 1.0);
+            }
+            // Image qui contient déjà le renne à côté du père Noël.
+            Phase::Interact => self.draw_seq(&sp.santa_surprised[3], &SANTA_SURPRISED, sx, gy, k, false, 1.0),
+            Phase::Play => self.draw_seq(&sp.santa_surprised[4], &SANTA_SURPRISED, sx, gy, k, false, 1.0),
+            Phase::Gift => self.draw_santa(sx, gy - 1.0, true, act.dist, 1.0, op),
+            Phase::Walk | Phase::Leave if act.kind == ActKind::Plow => {
+                // Le chasse-neige est dans l'image: cadence liée à la distance parcourue (pas de glissement des pieds).
+                let i = (act.dist / PUSH_STRIDE * SANTA_PUSH.frames as f32) as usize % SANTA_PUSH.frames;
+                self.draw_seq(&sp.santa_push[i], &SANTA_PUSH, sx, gy, PUSH_K, false, 1.0);
+            }
+            Phase::Walk | Phase::Leave | Phase::Approach => self.draw_santa(sx, gy - 1.0, false, act.dist, 1.0, op),
+        }
     }
 
     /// Dessine une image sur chaque écran visible.
@@ -293,12 +412,15 @@ impl App {
                     };
                 }
             }
-            if let Some(sx) = self.santa_x {
-                if let Some(a) = self.taskbar_at(sx).filter(|a| near(a)) {
-                    if sx > vl - 120.0 && sx < vr + 120.0 && !covered(&self.wins, a.z, sx, a.t + 2.0) {
-                        self.draw_santa(sx, a.t - 1.0);
-                    }
-                }
+        }
+        // L'Activité du père Noël traverse le terrain (barres de tous les écrans): chaque Overlay dessine ce qui est dans sa zone,
+        // un sprite à cheval sur deux écrans étant dessiné par les deux (coordonnées du bureau virtuel, translatées par l'origine).
+        if let Some(act) = &self.act {
+            if let Some(a) = self.anchors.get(&act.key).filter(|a| a.present() && near(a)) {
+                self.draw_activity_prop(act, a);
+            }
+            if let Some(sx) = act.santa.filter(|sx| *sx > vl - 300.0 && *sx < vr + 300.0) {
+                self.draw_activity_santa(act, sx);
             }
         }
         // Fenêtres: chacune garde la décoration tirée à sa création (scène ou accent), quand elle est immobile.

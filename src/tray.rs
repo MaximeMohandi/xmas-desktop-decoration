@@ -16,6 +16,7 @@ pub(crate) const ID_DECOR: usize = 1020;
 pub(crate) const ID_AUTO: usize = 1021;
 pub(crate) const ID_STARTUP: usize = 1022;
 pub(crate) const ID_FREQ0: usize = 1030; // 1030..=1032: rare, normal, fréquent
+pub(crate) const ID_RUN0: usize = 1050; // 1050..=1052: cheminée, renne, chasse-neige
 pub(crate) const ID_PILE0: usize = 1040; // 1040..=1042: fine, normale, épaisse
 
 /// Enregistre les classes (overlays + fenêtre cachée de l'icône) et crée la fenêtre cachée qui reçoit l'icône et ses messages.
@@ -84,6 +85,11 @@ pub(crate) fn show_menu(hwnd: HWND, cfg: Settings) {
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_SANTA, w!("Lancer le Père Noël"));
         let _ = AppendMenuW(menu, MF_STRING, ID_SLEIGH, w!("Lancer le traîneau"));
+        let Ok(run) = CreatePopupMenu() else { return };
+        for (i, n) in [w!("Cheminée"), w!("Renne"), w!("Chasse-neige")].iter().enumerate() {
+            let _ = AppendMenuW(run, MF_STRING, ID_RUN0 + i, *n);
+        }
+        let _ = AppendMenuW(menu, MF_POPUP, run.0 as usize, w!("Lancer maintenant"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, chk(startup_enabled()), ID_STARTUP, w!("Lancer avec Windows"));
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quitter"));
@@ -145,6 +151,7 @@ fn handle_command(app: &mut App, id: usize) {
             app.cfg.snow = id - ID_SNOW0;
             app.cfg.save();
         }
+        ID_RUN0..=1052 => app.pending = Some([ActKind::Chimney, ActKind::Reindeer, ActKind::Plow][id - ID_RUN0]),
         ID_SANTA => app.next_santa = 0.0,
         ID_SLEIGH => app.next_sleigh = 0.0,
         _ => {}

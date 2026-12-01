@@ -23,7 +23,9 @@ pub(crate) use windows::Win32::UI::HiDpi::*;
 pub(crate) use windows::Win32::UI::Shell::*;
 pub(crate) use windows::Win32::UI::WindowsAndMessaging::*;
 
+pub(crate) use crate::activity::*;
 pub(crate) use crate::app::*;
+pub(crate) use crate::atlas_meta::*;
 pub(crate) use crate::characters::*;
 pub(crate) use crate::desktop::*;
 pub(crate) use crate::scenes::*;

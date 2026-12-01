@@ -49,3 +49,22 @@ pub(crate) fn floor_h(seed: u32, i: usize) -> f32 {
     (2.4 + 1.1 * (x * 0.045 + s1).sin() + 0.7 * (x * 0.13 + s2).sin()).max(1.2)
 }
 
+
+
+/// Gerbe de neige projetée vers le haut autour de `x` (Éruption, enfoncement).
+pub(crate) fn snow_burst(debris: &mut Vec<Debris>, rng: &mut Rng, x: f32, y: f32, hw: f32, n: usize) {
+    for _ in 0..n {
+        if debris.len() >= 600 {
+            break;
+        }
+        let u = rng.next() * 2.0 - 1.0;
+        debris.push(Debris {
+            x: x + u * hw,
+            y,
+            vx: u * 90.0 + (rng.next() - 0.5) * 40.0,
+            vy: -(140.0 + rng.next() * 180.0),
+            r: 1.5 + rng.next() * 2.5,
+            a: 1.0,
+        });
+    }
+}

@@ -112,7 +112,7 @@ impl App {
             self.anchors.clear();
             self.wins.clear();
             self.pile_cache.borrow_mut().clear();
-            self.santa_x = None;
+            self.act = None;
             self.sleigh = None;
             self.apply_visibility();
         }

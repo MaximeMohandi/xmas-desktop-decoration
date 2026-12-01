@@ -1,7 +1,9 @@
 //! sneakyXmas: Overlay de Noël pour Windows 11 (neige, décors, père Noël).
 #![windows_subsystem = "windows"]
 
+mod activity;
 mod app;
+mod atlas_meta;
 mod characters;
 mod desktop;
 mod prelude;

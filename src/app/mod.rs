@@ -1,6 +1,7 @@
 //! L'application: état de l'Overlay (simulation dans `sim`, dessin dans `render`).
 use crate::prelude::*;
 
+mod activity;
 mod render;
 mod sim;
 mod surface;
@@ -42,11 +43,10 @@ pub(crate) struct App {
     pub(crate) spark_acc: f32,
     /// Deux groupes sur la barre des tâches: (position relative, pièce haute (sapin?, indice), deux petites pièces).
     pub(crate) salt: u32,
-    pub(crate) santa_x: Option<f32>,
-    pub(crate) santa_dist: f32,
-    pub(crate) santa_pause: f32,
-    pub(crate) santa_wave_x: f32,
-    pub(crate) santa_waved: bool,
+    /// Activité du père Noël en cours sur une barre des tâches, Activité demandée par le menu, date du dernier chasse-neige.
+    pub(crate) act: Option<Activity>,
+    pub(crate) pending: Option<ActKind>,
+    pub(crate) last_plow: Option<f32>,
     pub(crate) next_santa: f32,
     pub(crate) sleigh: Option<(f32, f32)>,
     pub(crate) next_sleigh: f32,
@@ -162,11 +162,9 @@ impl App {
                 sparks: Vec::new(),
                 spark_acc: 0.0,
                 salt,
-                santa_x: None,
-                santa_dist: 0.0,
-                santa_pause: 0.0,
-                santa_wave_x: 0.0,
-                santa_waved: false,
+                act: None,
+                pending: None,
+                last_plow: None,
                 next_santa: 12.0,
                 sleigh: None,
                 next_sleigh: 40.0,

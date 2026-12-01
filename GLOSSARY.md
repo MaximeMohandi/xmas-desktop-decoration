@@ -20,6 +20,18 @@ _Avoid_: Sprite, effet, animation
 Une surface réelle de Windows (la barre des tâches, une fenêtre ouverte) à laquelle une Décoration est attachée et qu'elle suit.
 _Avoid_: Support, cible, point d'accroche
 
+**Activité**:
+Un épisode où le père Noël interagit avec son environnement sur les barres des tâches (cheminée, jeu avec le renne, chasse-neige). Le père Noël traverse le terrain formé par les barres de tous les écrans, de gauche à droite. Chaque passage du père Noël est une Activité tirée au hasard. Il n'y a plus de simple marche sans interaction.
+_Avoid_: Animation, scénario, action
+
+**Éruption**:
+Le moment où un élément (la cheminée, le renne) surgit de la neige d'une barre des tâches (de n'importe quel écran), à un endroit aléatoire non recouvert par une fenêtre, en projetant de la neige et en creusant le Tas. L'élément s'enfonce de la même façon à la fin de l'Activité.
+_Avoid_: Apparition, pop, spawn
+
+**Chasse-neige**:
+L'engin que le père Noël pousse sur toute la longueur du terrain (barres de tous les écrans) pour raboter le Tas de chaque barre. L'Activité correspondante est forcée quand le Tas est haut.
+_Avoid_: Déneigeuse, chasse-neige (anglicisme « snow plow »)
+
 **Tas**:
 La neige accumulée sur le bord supérieur d'une Ancre. Il se détache et tombe quand l'Ancre bouge.
 _Avoid_: Pile, accumulation, congère

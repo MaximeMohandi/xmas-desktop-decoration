@@ -20,7 +20,7 @@ fn settingchange_without_layout_change_keeps_overlays_and_state() {
         (an.seed, an.kind)
     });
     let before = surface_hwnds(&h);
-    h.app(|a| a.santa_x = Some(500.0));
+    h.app(|a| a.sleigh = Some((500.0, 1.0)));
 
     for _ in 0..5 {
         h.send(WM_SETTINGCHANGE, 0, 0);
@@ -31,7 +31,7 @@ fn settingchange_without_layout_change_keeps_overlays_and_state() {
     h.app(|a| {
         let an = a.anchors.get(&key).expect("l'ancre a disparu");
         assert_eq!((an.seed, an.kind), (seed, kind), "la décoration de la fenêtre a été retirée au hasard");
-        assert!(a.santa_x.is_some(), "le Père Noël a été réinitialisé");
+        assert!(a.sleigh.is_some(), "le traîneau a été réinitialisé");
     });
 }
 
@@ -152,4 +152,70 @@ fn device_recovery_rebuilds_everything_and_keeps_drawing() {
         h.app(|a| a.tick());
     }
     assert!(h.app(|a| a.draw()).is_ok(), "le dessin échoue après la reprise");
+}
+
+// ---- Activités du père Noël ----
+
+/// Chaque Activité va jusqu'au bout sur une barre des tâches (le temps est simulé), sans rester bloquée.
+#[test]
+fn every_activity_runs_to_completion() {
+    let h = Harness::new();
+    for kind in [ActKind::Chimney, ActKind::Reindeer, ActKind::Plow] {
+        h.app(|a| {
+            a.update_taskbar();
+            if a.anchors.keys().all(|k| *k > 0) {
+                return; // pas de barre des tâches en bas d'écran (masquée automatiquement): rien à jouer
+            }
+            a.act = None;
+            a.pending = Some(kind);
+            for _ in 0..6000 {
+                a.t += 0.05;
+                a.update_activity(0.05);
+                if a.act.is_none() {
+                    break;
+                }
+            }
+            assert!(a.act.is_none(), "{kind:?}: l'Activité ne se termine pas");
+            assert!(a.pending.is_none());
+        });
+    }
+}
+
+/// Barre des tâches disparue pendant une Activité: elle est abandonnée proprement, sans reprise immédiate.
+#[test]
+fn activity_is_abandoned_when_the_taskbar_disappears() {
+    let h = Harness::new();
+    h.app(|a| {
+        a.update_taskbar();
+        let Some(key) = a.anchors.keys().copied().find(|k| *k <= 0) else { return };
+        a.act = None;
+        a.pending = Some(ActKind::Reindeer);
+        a.update_activity(0.05);
+        assert!(a.act.is_some(), "l'Activité n'a pas démarré");
+        a.anchors.remove(&key);
+        a.update_activity(0.05);
+        assert!(a.act.is_none(), "l'Activité aurait dû être abandonnée");
+        assert!(a.next_santa > a.t, "un nouveau tirage doit être programmé plus tard");
+    });
+}
+
+/// Un overlay masqué (Mode plein écran) abandonne l'Activité, et le tick suivant ne la relance pas.
+#[test]
+fn activity_is_abandoned_in_fullscreen_mode() {
+    let h = Harness::new();
+    h.app(|a| {
+        a.update_taskbar();
+        if a.anchors.keys().all(|k| *k > 0) {
+            return;
+        }
+        a.act = None;
+        a.pending = Some(ActKind::Chimney);
+        a.update_activity(0.05);
+        for s in &mut a.surfaces {
+            s.hidden = true;
+        }
+        a.last_fs_check = Instant::now(); // sinon le tick recalcule l'état plein écran et réaffiche l'overlay
+        a.tick();
+        assert!(a.act.is_none() && a.pending.is_none());
+    });
 }

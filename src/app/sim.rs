@@ -23,6 +23,12 @@ impl App {
         self.anchors.iter().filter(|(k, _)| **k <= 0).map(|(_, a)| a).find(|a| x >= a.l && x < a.r)
     }
 
+    /// Barre des tâches sous le père Noël en `x`: celle qui porte le point, sinon (jonction, vide entre deux écrans) la plus proche.
+    pub(crate) fn ground_bar(&self, x: f32) -> Option<&Anchor> {
+        let bars = || self.live_anchors().filter(|(k, _)| **k <= 0).map(|(_, a)| a);
+        bars().find(|a| x >= a.l && x < a.r).or_else(|| bars().min_by(|a, b| (a.l - x).max(x - a.r).total_cmp(&(b.l - x).max(x - b.r))))
+    }
+
     /// Barres des tâches: clé 0 = celle de l'écran principal, clé négative (-hwnd) = celles des autres écrans.
     pub(crate) fn update_taskbar(&mut self) {
         let mut live: Vec<isize> = Vec::new();
@@ -197,6 +203,8 @@ impl App {
             }
         }
         if !self.is_rendering() {
+            self.abandon_activity();
+            self.pending = None;
             return;
         }
         if self.ticks % 30 == 0 {
@@ -269,10 +277,20 @@ impl App {
             }
         }
         // Fine couche de neige de départ: elle revient peu après qu'une fenêtre se soit arrêtée.
-        for a in self.anchors.values_mut() {
+        // Sous la cheminée ou le renne (Éruption), le Tas est creusé et la couche de départ ne revient pas.
+        let hole = self.act.as_ref().and_then(|a| a.hole().map(|h| (a.key, h)));
+        for (key, a) in self.anchors.iter_mut() {
             let scale = ((a.still - 0.3) / 1.5).clamp(0.0, 1.0);
             let sd = a.seed | 1;
+            let hole = hole.filter(|(k, _)| k == key).map(|(_, h)| h);
             for (i, h) in a.pile.iter_mut().enumerate() {
+                if let Some((hx, hw)) = hole {
+                    let v = ((a.l + i as f32 * COL_W - hx).abs()) / hw.max(0.01);
+                    if v < 1.0 {
+                        *h = h.min(HOLE_WALL * v * v);
+                        continue;
+                    }
+                }
                 let f = floor_h(sd, i) * scale;
                 if *h < f {
                     *h = f;
@@ -308,38 +326,7 @@ impl App {
 
     /// Père Noël qui marche sur la barre des tâches, traîneau qui traverse le haut de l'écran.
     pub(crate) fn update_characters(&mut self, dt: f32) {
-        let tb = self.taskbar_span();
-        if let Some((al, ar)) = tb {
-            match self.santa_x {
-                Some(x) => {
-                    if self.santa_pause > 0.0 {
-                        self.santa_pause -= dt;
-                    } else {
-                        let nx = x + SANTA_SPEED * dt;
-                        self.santa_dist += SANTA_SPEED * dt;
-                        if nx > ar + 60.0 {
-                            self.santa_x = None;
-                            self.next_santa = self.t + (120.0 + self.rng.next() * 60.0) * FREQ_MUL[self.cfg.freq.min(2)];
-                        } else {
-                            self.santa_x = Some(nx);
-                            // À mi-parcours il s'arrête pour saluer.
-                            if !self.santa_waved && nx >= self.santa_wave_x {
-                                self.santa_waved = true;
-                                self.santa_pause = 2.6;
-                            }
-                        }
-                    }
-                }
-                None if self.t >= self.next_santa && (self.cfg.auto_chars || self.next_santa == 0.0) => {
-                    self.santa_x = Some(al - 60.0);
-                    self.santa_dist = 0.0;
-                    self.santa_pause = 0.0;
-                    self.santa_waved = false;
-                    self.santa_wave_x = al + (ar - al) * (0.35 + self.rng.next() * 0.3);
-                }
-                None => {}
-            }
-        }
+        self.update_activity(dt);
         match self.sleigh {
             Some((x, dir)) => {
                 let nx = x + dir * (self.w + 1000.0) / 11.0 * dt;
