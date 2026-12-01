@@ -37,7 +37,7 @@ pub(crate) fn add_tray(hwnd: HWND) {
             uID: 1,
             uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
             uCallbackMessage: WM_TRAY,
-            hIcon: LoadIconW(None, IDI_APPLICATION).unwrap_or_default(),
+            hIcon: house_icon().unwrap_or_else(|| LoadIconW(None, IDI_APPLICATION).unwrap_or_default()),
             ..Default::default()
         };
         for (i, c) in "sneakyXmas".encode_utf16().enumerate() {
@@ -59,47 +59,122 @@ pub(crate) fn remove_tray(hwnd: HWND) {
     }
 }
 
+/// Sous-menu à choix unique (case ronde sur l'option active).
+unsafe fn radio_items(menu: HMENU, first_id: usize, names: &[windows::core::PCWSTR], current: usize) {
+    for (i, n) in names.iter().enumerate() {
+        let _ = AppendMenuW(menu, MF_STRING, first_id + i, *n);
+    }
+    let _ = CheckMenuRadioItem(menu, first_id as u32, (first_id + names.len() - 1) as u32, (first_id + current) as u32, MF_BYCOMMAND.0);
+}
+
+unsafe fn header(menu: HMENU, text: windows::core::PCWSTR) {
+    let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, text);
+}
+
 pub(crate) fn show_menu(hwnd: HWND, cfg: Settings) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
+        let Ok(now) = CreatePopupMenu() else { return };
         let Ok(snow) = CreatePopupMenu() else { return };
+        let Ok(auto) = CreatePopupMenu() else { return };
         let chk = |on: bool| if on { MF_STRING | MF_CHECKED } else { MF_STRING };
-        let names = [w!("Aucune"), w!("Légère"), w!("Normale"), w!("Forte")];
-        for (i, n) in names.iter().enumerate() {
-            let _ = AppendMenuW(snow, chk(cfg.snow == i), ID_SNOW0 + i, *n);
-        }
-        let _ = AppendMenuW(menu, chk(cfg.active), ID_TOGGLE, w!("Mode Noël"));
+
+        // Racine : interrupteur principal, actions immédiates, puis réglages rangés par thème.
+        let _ = AppendMenuW(menu, chk(cfg.active), ID_TOGGLE, w!("Mode Noël activé"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(menu, MF_POPUP, now.0 as usize, w!("Lancer maintenant"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_POPUP, snow.0 as usize, w!("Neige"));
-        let _ = AppendMenuW(menu, chk(cfg.decor), ID_DECOR, w!("Décorations"));
-        let _ = AppendMenuW(menu, chk(cfg.auto_chars), ID_AUTO, w!("Père Noël et traîneau automatiques"));
-        let Ok(freq) = CreatePopupMenu() else { return };
-        for (i, n) in [w!("Rare"), w!("Normale"), w!("Fréquente")].iter().enumerate() {
-            let _ = AppendMenuW(freq, chk(cfg.freq == i), ID_FREQ0 + i, *n);
-        }
-        let Ok(pile) = CreatePopupMenu() else { return };
-        for (i, n) in [w!("Fine"), w!("Normale"), w!("Épaisse")].iter().enumerate() {
-            let _ = AppendMenuW(pile, chk(cfg.pile == i), ID_PILE0 + i, *n);
-        }
-        let _ = AppendMenuW(menu, MF_POPUP, pile.0 as usize, w!("Neige accumulée"));
-        let _ = AppendMenuW(menu, MF_POPUP, freq.0 as usize, w!("Fréquence des passages"));
+        let _ = AppendMenuW(menu, MF_POPUP, auto.0 as usize, w!("Passages automatiques"));
+        let _ = AppendMenuW(menu, chk(cfg.decor), ID_DECOR, w!("Décorations (guirlandes, sapin…)"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING, ID_SANTA, w!("Lancer le Père Noël"));
-        let _ = AppendMenuW(menu, MF_STRING, ID_SLEIGH, w!("Lancer le traîneau"));
-        let Ok(run) = CreatePopupMenu() else { return };
-        for (i, n) in [w!("Cheminée"), w!("Renne"), w!("Chasse-neige")].iter().enumerate() {
-            let _ = AppendMenuW(run, MF_STRING, ID_RUN0 + i, *n);
-        }
-        let _ = AppendMenuW(menu, MF_POPUP, run.0 as usize, w!("Lancer maintenant"));
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, chk(startup_enabled()), ID_STARTUP, w!("Lancer avec Windows"));
+        let _ = AppendMenuW(menu, chk(startup_enabled()), ID_STARTUP, w!("Démarrer avec Windows"));
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quitter"));
+
+        // Lancer maintenant
+        let _ = AppendMenuW(now, MF_STRING, ID_SANTA, w!("Père Noël"));
+        let _ = AppendMenuW(now, MF_STRING, ID_SLEIGH, w!("Traîneau"));
+        let _ = AppendMenuW(now, MF_STRING, ID_RUN0, w!("Père Noël dans la cheminée"));
+        let _ = AppendMenuW(now, MF_STRING, ID_RUN0 + 1, w!("Renne"));
+        let _ = AppendMenuW(now, MF_STRING, ID_RUN0 + 2, w!("Chasse-neige"));
+
+        // Neige : intensité des flocons, puis épaisseur du tas au sol
+        header(snow, w!("Quantité de flocons"));
+        radio_items(snow, ID_SNOW0, &[w!("Aucune"), w!("Légère"), w!("Normale"), w!("Forte")], cfg.snow);
+        let _ = AppendMenuW(snow, MF_SEPARATOR, 0, None);
+        header(snow, w!("Épaisseur de neige au sol"));
+        radio_items(snow, ID_PILE0, &[w!("Fine"), w!("Normale"), w!("Épaisse")], cfg.pile);
+
+        // Passages automatiques : activation, puis fréquence
+        let _ = AppendMenuW(auto, chk(cfg.auto_chars), ID_AUTO, w!("Père Noël et traîneau"));
+        let _ = AppendMenuW(auto, MF_SEPARATOR, 0, None);
+        header(auto, w!("Fréquence"));
+        radio_items(auto, ID_FREQ0, &[w!("Rare"), w!("Normale"), w!("Fréquente")], cfg.freq);
+
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
         let _ = SetForegroundWindow(hwnd);
         let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd, None);
-        // Recommandation Microsoft: sans ce message, le menu ne se referme pas toujours au clic ailleurs.
-        let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
+    }
+}
+
+/// Icône de la zone de notification : petite maison de Noël (toit enneigé, fenêtre éclairée, sapin) dessinée en code.
+fn house_icon() -> Option<HICON> {
+    const N: usize = 32;
+    let mut px = [0u32; N * N]; // ARGB prémultiplié (opaque ou transparent)
+    let put = |px: &mut [u32; N * N], x: i32, y: i32, c: u32| {
+        if (0..N as i32).contains(&x) && (0..N as i32).contains(&y) {
+            px[y as usize * N + x as usize] = 0xFF00_0000 | c;
+        }
+    };
+    let rect = |px: &mut [u32; N * N], x0: i32, y0: i32, x1: i32, y1: i32, c: u32| {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                put(px, x, y, c);
+            }
+        }
+    };
+    // Murs
+    rect(&mut px, 6, 16, 26, 29, 0xB5532F);
+    // Toit rouge (triangle) avec bord de neige
+    for y in 5..17 {
+        let half = (y - 5) * 14 / 11 + 1;
+        for x in (16 - half - 3)..(16 + half + 3) {
+            put(&mut px, x, y, 0xC62828);
+        }
+    }
+    for y in 5..9 {
+        let half = (y - 5) * 14 / 11 + 1;
+        for x in (16 - half - 2)..(16 + half + 2) {
+            put(&mut px, x, y, 0xFFFFFF);
+        }
+    }
+    rect(&mut px, 3, 15, 29, 17, 0xFFFFFF); // neige sur le bord du toit
+    // Cheminée
+    rect(&mut px, 21, 5, 25, 11, 0x7A3B22);
+    rect(&mut px, 20, 4, 26, 6, 0xFFFFFF);
+    // Porte et fenêtre éclairée
+    rect(&mut px, 8, 21, 13, 29, 0x4E2A14);
+    rect(&mut px, 17, 20, 23, 26, 0xFFD54F);
+    rect(&mut px, 19, 20, 20, 26, 0x7A3B22);
+    rect(&mut px, 17, 22, 23, 23, 0x7A3B22);
+    // Guirlande de petites lumières sous le toit
+    for (i, x) in (5..28).step_by(3).enumerate() {
+        put(&mut px, x, 18, [0x66BB6A, 0xFFEB3B, 0x42A5F5][i % 3]);
+    }
+    // Sol enneigé
+    rect(&mut px, 2, 29, 30, 31, 0xFFFFFF);
+    // Masque monochrome (ignoré car l'icône est en 32 bits avec alpha, mais requis)
+    let mask = [0u8; N * N / 8];
+    unsafe {
+        let color = CreateBitmap(N as i32, N as i32, 1, 32, Some(px.as_ptr() as *const _));
+        let mono = CreateBitmap(N as i32, N as i32, 1, 1, Some(mask.as_ptr() as *const _));
+        let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mono, hbmColor: color };
+        let icon = CreateIconIndirect(&info).ok();
+        let _ = DeleteObject(color);
+        let _ = DeleteObject(mono);
+        icon
     }
 }
 
