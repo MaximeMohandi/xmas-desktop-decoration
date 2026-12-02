@@ -162,8 +162,8 @@ pub(crate) unsafe extern "system" fn enum_cb(hwnd: HWND, _: LPARAM) -> BOOL {
 
 /// Vrai si la fenêtre au premier plan (hors Overlay, bureau, barre des tâches)
 /// couvre entièrement son écran sans être maximisée: jeu, film, F11 navigateur.
-/// Note: SHQueryUserNotificationState ne convient pas seul car il détecte l'Overlay
-/// lui-même (il couvre tout l'écran) comme une application plein écran.
+/// Note: SHQueryUserNotificationState ne suffit pas seul: il ne dit pas sur quel écran, et l'Overlay doit porter la
+/// propriété `NonRudeHWND` (voir `surface.rs`) pour ne pas être lui-même compté comme une application plein écran.
 pub(crate) fn foreground_covers_monitor(own: HWND) -> Option<RECT> {
     unsafe {
         let fg = GetForegroundWindow();

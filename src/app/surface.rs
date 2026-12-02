@@ -70,6 +70,10 @@ impl App {
                 )?;
                 // Garde-fou: l'overlay doit couvrir exactement son écran, quel que soit le DPI des autres écrans.
                 SetWindowPos(hwnd, None, m.left, m.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE)?;
+                // L'overlay couvre tout l'écran: sans cette marque, l'explorateur le prend pour une application plein écran
+                // (SHQueryUserNotificationState = QUNS_BUSY), ce qui coupe les notifications et désactive les raccourcis
+                // des lanceurs qui s'effacent devant le plein écran (palette de commandes PowerToys…). À poser avant l'affichage.
+                SetPropW(hwnd, w!("NonRudeHWND"), HANDLE(1 as *mut _))?;
                 let desc = DXGI_SWAP_CHAIN_DESC1 {
                     Width: w as u32,
                     Height: h as u32,

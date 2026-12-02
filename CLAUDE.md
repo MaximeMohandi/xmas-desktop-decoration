@@ -98,6 +98,9 @@ Pas de guirlande sur la barre des tâches (essayée puis retirée: incompatible 
 - Performance : ne pas recréer de géométries Direct2D à chaque image (CPU ×4). Cache des tas, reconstruction ≤ 5 Hz.
   `ID2D1SpriteBatch::DrawSpriteBatch` a échoué (`D2DERR_WRONG_STATE`) : abandonné. Mesures très bruitées.
 - Une erreur dans `draw()` ne doit jamais faire tourner la boucle à vide (déjà protégé : log + sleep).
+- Un overlay couvre tout son écran : sans la propriété `NonRudeHWND` (posée avant l'affichage, `surface.rs`), l'explorateur
+  le prend pour une application plein écran (`SHQueryUserNotificationState` = `QUNS_BUSY`) → notifications coupées,
+  raccourci de la palette de commandes PowerToys ignoré. Test `overlays_are_not_seen_as_a_fullscreen_application`.
 - Détection plein écran : toute fenêtre recouvrant un écran, pas seulement celle au premier plan (multi-écrans).
 - `target\release\sneakyxmas.exe` peut rester verrouillé par un processus zombie : utiliser `target-new`.
 - Un processus qui tourne verrouille l'exe : tuer avant de recompiler.

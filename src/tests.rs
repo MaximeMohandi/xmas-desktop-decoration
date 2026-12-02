@@ -63,6 +63,27 @@ fn overlays_cover_exactly_their_screen() {
     });
 }
 
+/// Régression: un overlay couvre tout son écran, mais Windows ne doit pas le prendre pour une application plein écran.
+/// Sinon `SHQueryUserNotificationState` vaut `QUNS_BUSY`: notifications coupées, raccourci de la palette de commandes
+/// PowerToys (et des lanceurs qui s'effacent devant le plein écran) désactivé tant que l'application tourne.
+#[test]
+fn overlays_are_not_seen_as_a_fullscreen_application() {
+    let busy = || unsafe { matches!(SHQueryUserNotificationState(), Ok(QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN)) };
+    if busy() {
+        eprintln!("ignoré: une autre application est déjà en plein écran (fermer aussi sneakyxmas.exe s'il tourne sans correctif)");
+        return;
+    }
+    let h = Harness::new();
+    assert!(h.app(|a| a.surfaces.iter().all(|s| unsafe { IsWindowVisible(s.hwnd).as_bool() })), "les overlays doivent être affichés");
+    // L'explorateur réévalue l'état de façon asynchrone: on observe pendant un moment.
+    let t0 = Instant::now();
+    while t0.elapsed().as_millis() < 1500 {
+        h.pump();
+        assert!(!busy(), "l'overlay est pris pour une application plein écran (QUNS_BUSY)");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Un vrai changement de disposition des écrans doit, lui, reconstruire les overlays.
 #[test]
 fn real_layout_change_rebuilds_overlays() {
