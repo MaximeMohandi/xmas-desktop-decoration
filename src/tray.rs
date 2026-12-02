@@ -280,6 +280,10 @@ pub(crate) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
 
 /// Fenêtre d'un overlay: ne fait rien (insensible aux clics); sa destruction ne quitte pas l'application.
 pub(crate) unsafe extern "system" fn overlay_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // Écrans de DPI différents: sans cela Windows redimensionne l'overlay (rectangle « suggéré »), qui ne couvre plus son écran.
+    if msg == WM_DPICHANGED {
+        return LRESULT(0);
+    }
     DefWindowProcW(hwnd, msg, wp, lp)
 }
 

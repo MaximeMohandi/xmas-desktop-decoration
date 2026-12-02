@@ -68,6 +68,8 @@ impl App {
                     self.hinst,
                     None,
                 )?;
+                // Garde-fou: l'overlay doit couvrir exactement son écran, quel que soit le DPI des autres écrans.
+                SetWindowPos(hwnd, None, m.left, m.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE)?;
                 let desc = DXGI_SWAP_CHAIN_DESC1 {
                     Width: w as u32,
                     Height: h as u32,

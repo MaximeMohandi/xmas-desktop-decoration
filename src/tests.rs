@@ -35,6 +35,34 @@ fn settingchange_without_layout_change_keeps_overlays_and_state() {
     });
 }
 
+/// Régression: avec des écrans de DPI différents, Windows redimensionnait les overlays des écrans secondaires
+/// (WM_DPICHANGED): ils ne couvraient plus leur écran et la décoration y disparaissait.
+#[test]
+fn overlays_cover_exactly_their_screen() {
+    // Comme main(): sans cette conscience du DPI, Windows ne redimensionne rien.
+    unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
+    let h = Harness::new();
+    // Les messages (dont WM_DPICHANGED) sont distribués par la boucle de messages: on la fait tourner un instant.
+    let t0 = Instant::now();
+    while t0.elapsed().as_millis() < 500 {
+        unsafe {
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.app(|a| {
+        for s in &a.surfaces {
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(s.hwnd, &mut r).unwrap() };
+            assert_eq!((r.left as f32, r.top as f32, r.right as f32, r.bottom as f32), s.rect, "overlay de taille ou position erronée");
+        }
+    });
+}
+
 /// Un vrai changement de disposition des écrans doit, lui, reconstruire les overlays.
 #[test]
 fn real_layout_change_rebuilds_overlays() {
